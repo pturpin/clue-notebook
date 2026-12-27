@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>The Casebook | Clue notebook &amp; solver</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="solver.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div><span class="eyebrow">A PRIVATE DETECTIVE'S NOTEBOOK</span><h1>The Casebook<span class="period">.</span></h1><p>Keep the evidence. Let logic do the questioning.</p></div>
+    <div class="header-tools"><span id="save-status" class="save-status">Local &amp; private</span><button id="export" class="quiet">Export game</button><label class="button quiet" for="import">Import game</label><input id="import" type="file" accept=".json,application/json" hidden></div>
+  </header>
+  <div id="notice" class="notice" role="alert" hidden></div>
+  <nav aria-label="Notebook sections"><button data-tab="case" class="tab active">01 <span>The case</span></button><button data-tab="evidence" class="tab">02 <span>Record evidence</span><span id="event-count" class="badge">0</span></button><button data-tab="notebook" class="tab">03 <span>Deduction board</span></button></nav>
+  <main>
+    <section id="case" class="panel">
+      <div class="section-heading"><div><span class="eyebrow">START WITH WHAT YOU KNOW</span><h2>Set the table.</h2></div><span class="pill">No account. No network. No spoilers.</span></div>
+      <div id="setup-warning" class="notice" role="status" hidden>Unsaved setup changes. Save the setup before recording evidence, opening the deduction board, or exporting. Discard changes to return to the saved game.</div>
+      <form id="setup-form">
+        <div class="setup-grid">
+          <article class="card players-card"><div class="card-heading"><h3>Players &amp; play order</h3><button id="add-player" type="button" class="quiet small">+ Add player</button></div><p class="hint">Top to bottom is the order of responses. Names and characters can be different.</p><div id="players"></div><label class="field">You are<select id="me"></select></label><p id="deal-count" class="hint"></p></article>
+          <article class="card"><h3>The cards in this edition</h3><p class="hint">One card per line. Rename or replace cards for your edition. Exactly one of each category goes in the envelope.</p><div class="deck-grid"><label class="field">Suspects<textarea id="suspects" rows="9" required></textarea></label><label class="field">Weapons<textarea id="weapons" rows="9" required></textarea></label><label class="field">Rooms<textarea id="rooms" rows="9" required></textarea></label></div><p class="hint">Assumes all remaining cards are dealt to players: no shared or undealt cards. Question-mark rules differ by edition; record the actual revealed fact rather than the die roll.</p></article>
+        </div>
+        <article class="card hand-card"><div class="card-heading"><div><h3>Your known hand</h3><p class="hint">Select cards you hold. A partial hand is allowed; unselected cards are not automatically excluded unless your hand is full.</p></div><span id="hand-count" class="pill"></span></div><div id="hand"></div></article>
+        <div class="actions"><button type="submit" class="primary">Save setup &amp; open notebook <span aria-hidden="true">&rarr;</span></button><button id="discard-setup" type="button" class="quiet" hidden>Discard setup changes</button><button id="new-game" type="button" class="danger quiet">New game</button><span class="hint">Setup changes that affect existing evidence require confirmation.</span></div>
+      </form>
+    </section>
+    <section id="evidence" class="panel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">EVERY CLUE COUNTS</span><h2>What just happened?</h2></div><span class="pill" id="next-turn"></span></div>
+      <div class="evidence-grid">
+        <article class="card">
+          <form id="evidence-form">
+            <div class="segmented" role="group" aria-label="Evidence type"><button type="button" data-kind="suggestion" class="selected">Suggestion</button><button type="button" data-kind="reveal">Card reveal / ?</button><button type="button" data-kind="accusation">Accusation</button></div>
+            <p class="hint" id="kind-help"></p>
+            <div id="turn-fields"><label class="field">Player making the suggestion / accusation<select id="actor"></select></label><div class="trio"><label class="field">Suspect<select id="suspect"></select></label><label class="field">Weapon<select id="weapon"></select></label><label class="field">Room<select id="room"></select></label></div></div>
+            <div id="suggestion-fields"><label class="field">Who disproved?<select id="response"></select></label><div id="passes" class="check-group"></div><p id="response-help" class="hint"></p><label id="shown-field" class="field">Specific card you saw<select id="shown"></select></label></div>
+            <div id="reveal-fields" hidden><label class="field">Player whose ownership was revealed<select id="reveal-owner"></select></label><label class="field">Card<select id="reveal-card"></select></label><label class="field">What did you learn?<select id="reveal-fact"><option value="has">This player has the card</option><option value="not">This player does not have the card</option></select></label><p class="hint">A publicly shown card still belongs to its holder. If another player privately saw an unknown card, do not record a specific reveal.</p></div>
+            <div id="accusation-fields" hidden><label class="field">Envelope check result<select id="verdict"><option value="unverified">Not checked / result unknown</option><option value="incorrect">Incorrect accusation</option><option value="correct">Correct accusation</option></select></label><p class="hint">An incorrect accusation means at least one of the three cards is not in the envelope, not that all three are wrong. Eliminated players may still disprove; keep them in response order.</p></div>
+            <label class="field">Optional note<textarea id="note" rows="2" maxlength="2000" placeholder="e.g. Question-mark die: Alex showed the Rope to everyone"></textarea></label>
+            <div class="actions"><button id="record-button" class="primary" type="submit">Record evidence</button><button id="cancel-edit" class="quiet" type="button" hidden>Cancel edit</button></div>
+          </form>
+        </article>
+        <article class="card history-card"><div class="card-heading"><h3>Evidence timeline</h3><span id="timeline-count" class="pill">0 entries</span></div><p class="hint">Only observed facts are entered. Edit or remove an entry to recalculate the whole case.</p><ol id="timeline"></ol></article>
+      </div>
+    </section>
+    <section id="notebook" class="panel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">FACTS FIRST. HUNCHES SECOND.</span><h2>Follow the evidence.</h2></div><div class="actions"><button id="deep-search" class="quiet">Search longer</button><button id="add-evidence" class="primary">+ Record evidence</button></div></div>
+      <div id="solver-status" class="solver-status" role="status" aria-live="polite">Save a game to start the solver.</div>
+      <div id="envelope" class="envelope-grid"></div>
+      <article id="hypothesis" class="hypothesis" hidden></article>
+      <article class="card board-card"><div class="card-heading"><h3>Who has what?</h3><div class="legend"><span><b class="known-mark">K</b> Recorded</span><span><b class="inferred-mark">D</b> Deduced</span><span><b>&middot;</b> Possible</span><span><b>&times;</b> Excluded</span><span><b>?</b> Unchecked</span></div></div><p class="hint">Tap any cell for its evidence or deduction basis. A possible owner is not a probability. Global deductions use every observation and exact hand sizes.</p><div id="board" class="table-scroll"></div><div id="cell-detail" class="cell-detail" role="status">Select a cell to inspect it.</div></article>
+      <details class="card rules"><summary>How the solver reasons &amp; what it does not assume</summary><p>Each card has one owner: a player or the envelope. Player hand sizes are exact, and the envelope has one suspect, one weapon, and one room. A player who cannot disprove holds none of the suggested cards; an unknown disproof means they hold at least one, not all three. Nobody disproving does not necessarily solve the envelope: the suggesting player may hold one or more of those cards.</p><p>The engine searches complete legal deals. It excludes an assignment only when it proves that no deal supports it, and labels ownership as deduced only when all alternatives are excluded. Search runs in a background worker with a time limit; unchecked possibilities remain explicit. The working hypothesis is one feasible envelope, not a most-likely prediction or a statistically sampled estimate. Facts assume truthful play and accurate entry.</p><p>Games save in this browser on this device. Export a JSON backup before switching browsers or moving the HTML file; file-URL storage behavior differs between browsers. Import only your own game files. Nothing is uploaded. This is an unofficial notebook; Clue / Cluedo belongs to its respective trademark holders.</p></details>
+    </section>
+  </main>
+  <footer>THE CASEBOOK <span>Unofficial Clue / Cluedo companion &middot; Works offline</span></footer>
+</body>
+</html>
