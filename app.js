@@ -240,6 +240,13 @@
       accusation: "A final accusation checks the envelope. It is not a suggestion and does not use disproof responses."
     }[value];
   }
+  function updateReveal() {
+    const requested = $("reveal-fact").value === "requested-none";
+    $("reveal-owner-field").hidden = requested;
+    $("reveal-help").textContent = requested
+      ? "Use only when ALL players, INCLUDING the requester, were required to reveal this specific card and nobody could. Every player is excluded, so the card must be in the envelope. Conflicting evidence will be reported."
+      : "A publicly shown card still belongs to its holder. If another player privately saw an unknown card, do not record a specific reveal.";
+  }
   function updateResponse(preferred = $("response").value, observedPasses = []) {
     const actor = $("actor").value;
     const start = game.players.findIndex(p => p.id === actor);
@@ -270,6 +277,7 @@
     $("reveal-owner").innerHTML = playerOptions(game.me);
     $("reveal-card").innerHTML = categories.map(category => `<optgroup label="${categoryLabels[category]}">${cardOptions(game.cards.filter(c => c.category === category))}</optgroup>`).join("");
     $("reveal-fact").value = "has";
+    updateReveal();
     $("verdict").value = "unverified"; $("note").value = "";
     updateResponse("unknown"); setKind("suggestion");
     $("record-button").textContent = "Record evidence"; $("cancel-edit").hidden = true;
@@ -281,6 +289,9 @@
       if (e.type === "reveal") {
         title = `${playerName(e.owner)} ${e.fact === "has" ? "has" : "does not have"} ${cardName(e.card)}`;
         description = "Specific ownership fact / question-mark reveal.";
+      } else if (e.type === "requested-card") {
+        title = `Requested card: ${cardName(e.card)} — nobody could reveal it`;
+        description = "All players, including the requester, were required to reveal this specific card. Every player is excluded; the card must be in the envelope unless evidence conflicts.";
       } else {
         title = `${playerName(e.actor)}: ${e.cards.map(cardName).join(" + ")}`;
         if (e.type === "accusation") description = `Accusation ${e.verdict === "unverified" ? "result unknown (no inference)" : e.verdict}.`;
@@ -298,12 +309,17 @@
   document.querySelectorAll("[data-kind]").forEach(button => button.addEventListener("click", () => setKind(button.dataset.kind)));
   $("actor").addEventListener("change", () => updateResponse("unknown"));
   $("response").addEventListener("change", () => updateResponse($("response").value));
+  $("reveal-fact").addEventListener("change", updateReveal);
   categories.forEach(category => $(category).addEventListener("change", () => updateShown()));
   $("evidence-form").addEventListener("submit", event => {
     event.preventDefault(); notice("");
     try {
       const entry = { id: editing ?? crypto.randomUUID(), type: kind, note: $("note").value.trim() };
-      if (kind === "reveal") Object.assign(entry, { owner: $("reveal-owner").value, card: $("reveal-card").value, fact: $("reveal-fact").value });
+      if (kind === "reveal") {
+        entry.card = $("reveal-card").value;
+        if ($("reveal-fact").value === "requested-none") entry.type = "requested-card";
+        else Object.assign(entry, { owner: $("reveal-owner").value, fact: $("reveal-fact").value });
+      }
       else {
         Object.assign(entry, { actor: $("actor").value, cards: categories.map(category => $(category).value) });
         if (kind === "accusation") entry.verdict = $("verdict").value;
@@ -334,10 +350,14 @@
       editing = null; notice(""); persist(); renderEvidence(); runSolver();
     } else if (button.dataset.edit) {
       const entry = game.events.find(e => e.id === button.dataset.edit);
-      renderEvidence(); editing = entry.id; setKind(entry.type);
+      renderEvidence(); editing = entry.id; setKind(entry.type === "requested-card" ? "reveal" : entry.type);
       $("note").value = entry.note;
       if (entry.type === "reveal") {
         $("reveal-owner").value = entry.owner; $("reveal-card").value = entry.card; $("reveal-fact").value = entry.fact;
+        updateReveal();
+      } else if (entry.type === "requested-card") {
+        $("reveal-card").value = entry.card; $("reveal-fact").value = "requested-none";
+        updateReveal();
       } else {
         $("actor").value = entry.actor;
         categories.forEach((category, i) => { $(category).value = entry.cards[i]; });

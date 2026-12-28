@@ -15,6 +15,7 @@ function runClueTests() {
     cards: ["suspect0", "weapon0", "room0"], note: ""
   });
   const accusation = verdict => ({ id: `e${counter++}`, type: "accusation", actor: "a", cards: ["suspect0", "weapon0", "room0"], verdict, note: "" });
+  const requested = (card = "suspect0") => ({ id: `e${counter++}`, type: "requested-card", card, note: "" });
   const cell = (result, card, owner) => result.rows.find(r => r.card === card).cells.find(c => c.owner === owner).state;
   const tests = [];
   function test(name, fn) { fn(); tests.push(name); }
@@ -54,6 +55,51 @@ function runClueTests() {
     const g = fixture(); g.events = [reveal("b", "room0")];
     const result = engine.analyze(g);
     assert(cell(result, "room0", "envelope") === "no" && cell(result, "room0", "b") === "known", "Public reveal mishandled.");
+  });
+  test("Requested card nobody could reveal excludes ALL players and explains the envelope deduction", () => {
+    for (let count = 2; count <= 8; count++) {
+      const g = fixture();
+      g.players = Array.from({ length: count }, (_, i) => ({
+        id: i === 0 ? "a" : `player${i}`, name: `Player ${i}`, count: Math.floor(6 / count) + (i < 6 % count ? 1 : 0)
+      }));
+      g.events = [requested()];
+      const result = engine.analyze(g);
+      assert(result.status === "consistent" && !result.solved, "One requested card must not solve the other categories.");
+      assert(g.players.every(p => cell(result, "suspect0", p.id) === "no"), "Requester or another player was not excluded.");
+      assert(cell(result, "suspect0", "envelope") === "inferred", "Requested card must be deduced, not recorded ownership.");
+      const reason = result.rows.find(r => r.card === "suspect0").cells.at(-1).reason;
+      assert(reason.includes("Evidence 1") && reason.includes("including the requester") && reason.includes("only owner is the envelope"), "Deduction basis missing.");
+      assert(["weapon0", "room0"].every(id => cell(result, id, "envelope") === "possible"), "Unrelated categories were excluded.");
+    }
+  });
+  test("Requested-card conflicts preserve known hands, reveals and suggestion facts", () => {
+    const g = fixture(); g.hand = ["suspect0"]; g.events = [requested()];
+    assert(engine.analyze(g).status === "contradiction" && g.hand[0] === "suspect0", "Known requester hand conflict was overwritten.");
+    g.hand = [];
+    for (const fact of [reveal("b", "suspect0"), suggest("a", "b", [], "suspect0")]) {
+      g.events = [fact, requested()];
+      assert(engine.analyze(g).status === "contradiction" && g.events[0] === fact, "Known reveal conflict was overwritten.");
+    }
+    g.events = [requested(), requested("suspect1")];
+    assert(engine.analyze(g).status === "contradiction", "Two requested cards in one category must conflict.");
+  });
+  test("Requested-card correction, removal and JSON round trips recalculate ownership", () => {
+    const g = fixture(); g.events = [requested()];
+    const restored = copy(g);
+    assert(engine.validate(restored) && cell(engine.analyze(restored), "suspect0", "envelope") === "inferred", "Backup lost requested-card evidence.");
+    restored.events[0].card = "weapon0";
+    let result = engine.analyze(restored);
+    assert(cell(result, "suspect0", "envelope") === "possible" && cell(result, "weapon0", "envelope") === "inferred", "Correction left sticky deductions.");
+    restored.events = [];
+    result = engine.analyze(restored);
+    assert(result.rows.every(row => row.cells.every(c => c.state === "possible")), "Removal or old version-1 backup lost original possibilities.");
+  });
+  test("Requested-card validation rejects missing and unknown specific cards", () => {
+    for (const card of [undefined, "", "missing"]) {
+      const g = fixture(); g.events = [requested()]; g.events[0].card = card;
+      let rejected = false; try { engine.validate(g); } catch { rejected = true; }
+      assert(rejected, "Invalid requested card accepted.");
+    }
   });
   test("Exactly one envelope card in every category", () => {
     const g = fixture(); g.events = [reveal("a", "suspect0"), reveal("b", "suspect1")];

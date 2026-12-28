@@ -18,6 +18,17 @@ Final accusations are separate from suggestions. An incorrect accusation rules
 out the complete three-card combination, not each of its cards individually.
 Evidence entries can be edited or removed, and all deductions are recalculated.
 
+When a question-mark card requests a specific card and **every player, including
+the requester**, must reveal it but nobody can, open **Record evidence > Card
+reveal / ?**. Under **What did you learn?**, choose **Requested card — nobody
+could reveal it (all players required)**, select that card, and record the entry.
+This single event excludes all players and deduces that the card is in the
+envelope. It does not exclude unrelated cards or act as a three-card suggestion.
+The timeline and board explain the deduction. Conflicting known hands or reveals
+show an explicit contradiction; correcting or removing the entry recalculates
+the case. Requested-card entries save and export/import with the rest of the
+game; existing version-1 JSON backups remain supported.
+
 ## Privacy and deductions
 
 The repository and GitHub Pages site are public. Each game stays in the browser's
@@ -48,12 +59,13 @@ python build.py
 
 This creates `Clue notebook.html` in the parent directory, plus ignored
 `tests.html` and `ui-tests.html` in the repository. Open the test pages in a
-browser to run the 14 engine checks and 6 UI regression scenarios. UI tests use
+browser to run the 18 engine checks and 9 UI regression scenarios. UI tests use
 a separate storage key and do not modify the notebook's saved game.
 
 The engine checks include an independent exhaustive legal-deal comparison.
 The UI regressions cover shown-card resets, accusation-to-suggestion edits,
-unsaved setup protection, reordered players, and corrected evidence.
+unsaved setup protection, reordered players, corrected evidence, and requested
+cards (all-player exclusions, contradictions, editing/removal, and JSON backups).
 
 ## Hosting
 

@@ -103,6 +103,81 @@ async function runClueUiTests() {
     await waitForSolver();
     assert(JSON.parse(localStorage.getItem(key)).events.length === 1, "Removing evidence failed to persist.");
     results.push("Suggestion edits preserve evidence; contradiction corrections and removals recompute");
+
+    await reset(); openEvidence();
+    document.querySelector('[data-kind="reveal"]').click();
+    change("reveal-fact", "requested-none"); change("reveal-card", "suspect-0");
+    $("note").value = "Everyone had to reveal, including the requester.";
+    assert($("reveal-owner-field").hidden && $("reveal-help").textContent.includes("INCLUDING the requester"), "All-player rule is unclear.");
+    await submit();
+    let requestedGame = JSON.parse(localStorage.getItem(key));
+    assert(requestedGame.events.length === 1 && requestedGame.events[0].type === "requested-card" &&
+      requestedGame.events[0].card === "suspect-0" && !("owner" in requestedGame.events[0]), "Requested card was recorded as a per-player reveal.");
+    const envelopeCell = card => document.querySelector(`[data-card="${card}"].cell[data-cell="3"]`);
+    assert(envelopeCell("suspect-0").classList.contains("inferred"), "Requested card was not deduced in the envelope.");
+    envelopeCell("suspect-0").click();
+    assert($("cell-detail").textContent.includes("including the requester") && $("cell-detail").textContent.includes("only owner is the envelope"), "Board omitted requested-card deduction basis.");
+    openEvidence();
+    assert($("timeline").textContent.includes("nobody could reveal it") && $("timeline").textContent.includes("All players, including the requester"), "Timeline omitted the all-player fact.");
+    document.querySelector("[data-edit]").click();
+    assert($("reveal-fact").value === "requested-none" && $("reveal-card").value === "suspect-0" && $("note").value === requestedGame.events[0].note, "Editing lost the requested card or note.");
+    change("reveal-card", "weapon-0"); await submit();
+    assert(envelopeCell("suspect-0").classList.contains("possible") && envelopeCell("weapon-0").classList.contains("inferred"), "Correction left stale requested-card deductions.");
+    openEvidence(); document.querySelector("[data-delete]").click(); await waitForSolver();
+    assert(envelopeCell("weapon-0").classList.contains("possible") && JSON.parse(localStorage.getItem(key)).events.length === 0, "Removal left stale requested-card evidence.");
+    results.push("Requested-card entry explains all-player exclusions and supports correction and removal");
+
+    await reset();
+    const known = document.querySelector("#hand input");
+    known.checked = true; known.dispatchEvent(new Event("change", { bubbles: true }));
+    $("setup-form").requestSubmit(); await waitForSolver(); openEvidence();
+    document.querySelector('[data-kind="reveal"]').click();
+    change("reveal-fact", "requested-none"); change("reveal-card", "suspect-0"); await submit();
+    assert($("solver-status").classList.contains("error") && !$("board").textContent.trim() &&
+      JSON.parse(localStorage.getItem(key)).hand.includes("suspect-0"), "Requested card silently overwrote the requester's known hand.");
+    openEvidence(); document.querySelector("[data-edit]").click();
+    change("reveal-fact", "has");
+    assert(!$("reveal-owner-field").hidden, "Converting back to a normal reveal hid the owner.");
+    change("reveal-owner", "p0"); await submit();
+    assert(!$("solver-status").classList.contains("error") && JSON.parse(localStorage.getItem(key)).events[0].type === "reveal", "Requested-card correction to a reveal did not resolve contradiction.");
+    openEvidence(); document.querySelector("[data-edit]").click();
+    change("reveal-fact", "requested-none"); await submit();
+    assert($("solver-status").classList.contains("error"), "Normal reveal conversion lost the all-player rule.");
+    openEvidence(); document.querySelector("[data-delete]").click(); await waitForSolver();
+    assert(!$("solver-status").classList.contains("error"), "Removing the conflicting requested-card event did not restore the known hand.");
+    results.push("Requested-card conflicts are explicit and conversion preserves normal reveal behavior");
+
+    await reset(); openEvidence();
+    document.querySelector('[data-kind="reveal"]').click();
+    change("reveal-fact", "requested-none"); change("reveal-card", "room-0"); await submit();
+    const originalClick = HTMLAnchorElement.prototype.click;
+    let backup;
+    try {
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download === "casebook-game.json") backup = fetch(this.href).then(response => response.text());
+        else originalClick.call(this);
+      };
+      $("export").click();
+      assert(backup, "Export did not create a backup.");
+      const json = await backup;
+      requestedGame = JSON.parse(json);
+      assert(requestedGame.version === 1 && requestedGame.events[0].type === "requested-card", "Export lost requested-card evidence or changed backup version.");
+      await reset();
+      const importGame = async data => {
+        const files = new DataTransfer();
+        files.items.add(new File([data], "casebook-game.json", { type: "application/json" }));
+        $("import").files = files.files;
+        $("import").dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 50));
+        await waitForSolver();
+      };
+      await importGame(json);
+      assert(envelopeCell("room-0").classList.contains("inferred") && JSON.parse(localStorage.getItem(key)).events[0].type === "requested-card", "Import lost requested-card deduction or persistence.");
+      requestedGame.events = [];
+      await importGame(JSON.stringify(requestedGame));
+      assert(envelopeCell("room-0").classList.contains("possible") && JSON.parse(localStorage.getItem(key)).events.length === 0, "Existing version-1 backup did not restore original possibilities.");
+    } finally { HTMLAnchorElement.prototype.click = originalClick; }
+    results.push("Requested-card JSON export/import and existing version-1 backups preserve deductions");
     return { passed: results.length, tests: results };
   } finally {
     window.confirm = originalConfirm;

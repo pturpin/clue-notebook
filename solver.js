@@ -73,6 +73,10 @@ function createClueEngine() {
         if (!playerIds.has(event.owner) || !cardIds.has(event.card) || !["has", "not"].includes(event.fact)) {
           throw new Error("A card reveal needs a valid player, card, and ownership fact.");
         }
+      } else if (event.type === "requested-card") {
+        if (!cardIds.has(event.card)) {
+          throw new Error("A requested-card event needs a valid specific card.");
+        }
       } else {
         throw new Error("Unknown evidence type.");
       }
@@ -103,6 +107,11 @@ function createClueEngine() {
     game.events.forEach((event, i) => {
       const source = `Evidence ${i + 1}`;
       if (event.type === "reveal") force(event.card, event.owner, event.fact === "has", source);
+      if (event.type === "requested-card") {
+        const reason = `${source}: all players, including the requester, were required to reveal this specific card; nobody could reveal it`;
+        game.players.forEach(p => force(event.card, p.id, false, reason));
+        (direct[cardIndex.get(event.card)]["envelope:deduced"] ||= []).push(`${reason}. No player holds it, so its only owner is the envelope.`);
+      }
       if (event.type === "suggestion") {
         event.passes.forEach(id => event.cards.forEach(card => force(card, id, false, `${source}: could not disprove`)));
         if (event.shown) force(event.shown, event.responder, true, `${source}: specific card shown`);
@@ -208,7 +217,7 @@ function createClueEngine() {
         const has = direct[i][`${owner}:has`];
         const not = direct[i][`${owner}:not`];
         if (!(domains[i] & bit)) return { owner, state: "no", reason: not?.join("; ") || "No consistent deal can assign this card here; category, hand-size, and evidence constraints exclude it." };
-        if (single(domains[i]) && witness) return { owner, state: has ? "known" : "inferred", reason: has?.join("; ") || "Every consistent deal places this card here, using category, hand-size, and evidence constraints." };
+        if (single(domains[i]) && witness) return { owner, state: has ? "known" : "inferred", reason: has?.join("; ") || (owner === "envelope" && direct[i]["envelope:deduced"]?.join("; ")) || "Every consistent deal places this card here, using category, hand-size, and evidence constraints." };
         return { owner, state: supported[i] & bit ? "possible" : "unchecked", reason: supported[i] & bit ? "At least one complete consistent deal puts this card here. This is not a probability." : "Not ruled out, but the search limit prevented confirming a complete deal with this assignment." };
       })
     }));
